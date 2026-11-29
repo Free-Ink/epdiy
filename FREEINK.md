@@ -22,6 +22,14 @@ stays LGPL-3.0, as does this fork (`LICENSE`).
   each phase and keeps its bit order.
 - `src/render.c`: line queues of 104 rows per producer instead of the vendor's
   128, which frees about 14.6 KB of internal RAM. The 192-row prefill needs 96.
+- Row-windowed scanning: `epd_draw_base` takes a `scan_window` rect (NULL =
+  whole panel) and streams only those rows; `epd_hl_update_window()` diffs and
+  updates one window. Masks and buffers stay full-panel and absolute-row
+  indexed, so the window narrows only the stream. `epd_lcd_start_frame_at()`
+  starts a frame partway down the gate register: STV reset as usual, fast 2us
+  CKV skip pulses up to the window, then the normal CKV/LCD start. CrossPoint's
+  keyboard key-flash clears use it at about 104ms per pass against 175ms for a
+  full-panel DU pass.
 - `src/displays.c`: only the `E0470A14_AF` panel, so the built-in waveform
   tables are not linked.
 - `src/waveforms/my_*`: the vendor's E0470A14-AF waveforms. `my_gray8_*.h` are
