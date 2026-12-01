@@ -541,12 +541,15 @@ enum EpdDrawError epd_draw_base(
 
 /**
  * Difference draws (`MODE_PACKING_1PPB_DIFFERENCE`) start at the first phase any
- * (to, from) pair on screen drives, skipping the leading hold phases. Lossless.
- * Off by default.
+ * (to, from) pair on screen drives, skipping the leading hold phases, and end
+ * after the last phase one drives plus the table's own closing hold phases.
+ * Lossless. Off by default.
  */
 void epd_set_leading_skip(bool enable);
 /** Phases the last `epd_draw_base` skipped. */
 int epd_last_leading_skip(void);
+/** Idle phases the last `epd_draw_base` dropped from its end. */
+int epd_last_trailing_skip(void);
 /** Drops the pair statistics of a difference that is not drawn next. */
 void epd_leading_skip_discard(void);
 

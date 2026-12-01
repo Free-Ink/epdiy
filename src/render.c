@@ -138,9 +138,11 @@ static int get_waveform_index(const EpdWaveform* waveform, enum EpdDrawMode mode
 // epd_set_leading_skip(true).
 static bool s_leading_skip_enabled;
 static int s_last_leading_skip;
+static int s_last_trailing_skip;
 static uint8_t s_present[256];
 static const uint8_t* s_present_for;
 static uint8_t s_first_active[256];
+static uint8_t s_last_active[256];
 
 void epd_set_leading_skip(bool enable) {
     s_leading_skip_enabled = enable;
@@ -154,18 +156,24 @@ int epd_last_leading_skip(void) {
     return s_last_leading_skip;
 }
 
+int epd_last_trailing_skip(void) {
+    return s_last_trailing_skip;
+}
+
 static void build_first_active(const EpdWaveformPhases* phases) {
     for (int to = 0; to < 16; to++) {
         for (int from = 0; from < 16; from++) {
             int first = phases->phases;
+            int last = -1;
             for (int f = 0; f < phases->phases; f++) {
                 const uint8_t b = phases->luts[(f * 16 + to) * 4 + from / 4];
                 if ((b >> (6 - 2 * (from % 4))) & 3) {
-                    first = f;
-                    break;
+                    if (first == phases->phases) first = f;
+                    last = f;
                 }
             }
             s_first_active[(to << 4) | from] = (uint8_t)first;
+            s_last_active[(to << 4) | from] = (uint8_t)(last < 0 ? 0xFF : last);
         }
     }
 }
@@ -221,6 +229,29 @@ static int leading_skip_frames(
     // All hold: still scan one phase to write zero over the last phase's drive.
     if (skip >= phases->phases) skip = phases->phases - 1;
     return skip < 0 ? 0 : skip;
+}
+
+// Trailing counterpart, run after leading_skip_frames (same s_present): phases
+// after the last one any present pair drives are dropped, except the table's
+// own closing hold phases, which still follow the last drive. A table that
+// pads gray-to-gray transitions at the end then costs a black/white change
+// only its own length.
+static int trailing_skip_frames(const EpdWaveformPhases* phases, enum EpdDrawMode mode) {
+    const bool skip_unchanged = mode & MODE_SKIP_UNCHANGED;
+    const bool keep_black = (mode & MODE_UNKNOWN_WAVEFORM) == MODE_DU;
+    int last_present = -1;
+    int last_any = -1;
+    for (int i = 0; i < 256; i++) {
+        const int last = s_last_active[i] == 0xFF ? -1 : s_last_active[i];
+        if (last > last_any) last_any = last;
+        if (!s_present[i]) continue;
+        if (skip_unchanged && (i >> 4) == (i & 15) && !(keep_black && i == 0)) continue;
+        if (last > last_present) last_present = last;
+    }
+    if (last_present < 0 || last_any < 0) return 0;  // nothing drives: leading skip already left one phase
+    const int hold = phases->phases - 1 - last_any;
+    const int end = last_present + 1 + hold;
+    return end < phases->phases ? phases->phases - end : 0;
 }
 
 /// Rounded up display height for even division into multi-line buffers.
@@ -342,15 +373,20 @@ enum EpdDrawError IRAM_ATTR epd_draw_base(
     render_context.lines_consumed = 0;
     render_context.lines_total = rounded_display_height();
     int skip = 0;
+    int tail = 0;
     if (s_leading_skip_enabled && waveform_phases != NULL && waveform_phases->phases > 1
         && (mode & MODE_PACKING_1PPB_DIFFERENCE) && !render_context.spatial_luts) {
         skip = leading_skip_frames(waveform_phases, data, area, mode);
+        tail = trailing_skip_frames(waveform_phases, mode);
+        if (skip + tail >= frame_count) tail = frame_count - skip - 1;
+        if (tail < 0) tail = 0;
     }
     s_last_leading_skip = skip;
     s_present_for = NULL;
 
     render_context.current_frame = skip;
-    render_context.cycle_frames = frame_count - skip;
+    s_last_trailing_skip = tail;
+    render_context.cycle_frames = frame_count - skip - tail;
     render_context.phase_times = NULL;
     if (waveform_phases != NULL && waveform_phases->phase_times != NULL) {
         render_context.phase_times = waveform_phases->phase_times;
