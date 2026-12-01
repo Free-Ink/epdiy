@@ -212,13 +212,19 @@ int my_waveform_tuned_set(const my_tuned_level_t levels[16]) {
     const int white_top_up = levels[15].pull;
     const int black_top_up = levels[15].black;
     int clear_len = white_top_up > black_top_up ? white_top_up : black_top_up;
+    const bool overlap = levels[15].clear != 0;
     int draw_len = black_top_up;
     for (int level = 0; level < 15; ++level) {
         if (levels[level].clear > clear_len) clear_len = levels[level].clear;
+        // Overlapped, black is always drawn inside the clearing stage (below).
+        if (overlap && level == 0) continue;
         if (levels[level].black + levels[level].pull > draw_len) {
             draw_len = levels[level].black + levels[level].pull;
         }
     }
+    // Overlapped, black is drawn ending with the clearing stage, so that stage
+    // must be at least as long as black's own sequence.
+    if (overlap && levels[0].black + levels[0].pull > clear_len) clear_len = levels[0].black + levels[0].pull;
     const int phases = clear_len + draw_len + MY_TUNED_HOLD;
     if (phases > MY_TUNED_MAX_PHASES) return 0;
     if (!s_tuned_data) {
@@ -227,7 +233,6 @@ int my_waveform_tuned_set(const my_tuned_level_t levels[16]) {
         if (!s_tuned_data) return 0;
     }
     memset(s_tuned_data, 0, (size_t)MY_TUNED_MAX_PHASES * 16 * 4);
-    const bool overlap = levels[15].clear != 0;
     // Top-ups run with the stage that drives the same way, ending with it.
     // Overlapped, a pixel that was white is drawn inside the clearing stage.
     for (int i = 0; i < white_top_up; ++i) lut_or(s_tuned_data, clear_len - 1 - i, 15, 15, 2);
@@ -237,6 +242,16 @@ int my_waveform_tuned_set(const my_tuned_level_t levels[16]) {
     for (int to = 0; to < 16; ++to) {
         for (int from = 0; from < 16; ++from) {
             if (from == to) continue;
+            // Overlapped, a gray turning black is driven black from where it is,
+            // inside the clearing stage like a pixel that was white, instead of
+            // clearing first and redrawing in the second stage.
+            if (overlap && to == 0 && from != 15) {
+                const int length = levels[0].black + levels[0].pull;
+                int f = clear_len > length ? clear_len - length : 0;
+                for (int i = 0; i < levels[0].black; ++i) lut_or(s_tuned_data, f++, to, from, 1);
+                for (int i = 0; i < levels[0].pull; ++i) lut_or(s_tuned_data, f++, to, from, 2);
+                continue;
+            }
             if (from != 15) {
                 // Clear, ending with the stage so everything turns white together.
                 int f = clear_len - levels[from].clear;
