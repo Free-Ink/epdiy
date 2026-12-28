@@ -93,7 +93,11 @@ static void IRAM_ATTR handle_lcd_frame_done(RenderContext_t* ctx) {
 #ifndef EPD_MIN_PHASE_US
 #define EPD_MIN_PHASE_US 12000
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+static int s_prefill_lines = 64;  // half per producer, within its 64-slot queue
+#else
 static int s_prefill_lines = 192;
+#endif
 static StaticSemaphore_t s_scan_lock_storage;
 static SemaphoreHandle_t s_scan_lock;
 

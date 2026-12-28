@@ -53,7 +53,11 @@ int __DECLARE_RCC_ATOMIC_ENV __attribute__((unused));
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <hal/dma_types.h>
+#if __has_include(<hal/gdma_channel.h>)
 #include <hal/gdma_channel.h>
+#else
+#include <soc/gdma_channel.h>
+#endif
 
 /* S31/P4：LCD 挂 AXI-GDMA；S3：AHB-GDMA。通道与描述符对齐须一致。 */
 #if defined(SOC_GDMA_TRIG_PERIPH_LCD0_BUS) && (SOC_GDMA_TRIG_PERIPH_LCD0_BUS == SOC_GDMA_BUS_AXI)
@@ -571,7 +575,9 @@ static esp_err_t init_dma_trans_link() {
 
     // alloc DMA channel and connect to LCD peripheral
     gdma_channel_alloc_config_t dma_chan_config = {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
         .intr_priority = 3,
+#endif
 #if CONFIG_LCD_RGB_ISR_IRAM_SAFE
         .flags.isr_cache_safe = true,
 #endif
@@ -867,7 +873,7 @@ static esp_err_t init_lcd_peripheral() {
 
     lcd_hal_init(&lcd.hal, 0);
     lcd_ll_enable_clock(lcd.hal.dev, true);
-#if defined(LCD_CLK_SRC_PLL240M)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)  // LCD_CLK_SRC_* are enum values; matches src_clk_hz
     lcd_ll_select_clk_src(lcd.hal.dev, LCD_CLK_SRC_PLL240M);
 #else
     lcd_ll_select_clk_src(lcd.hal.dev, LCD_CLK_SRC_DEFAULT);

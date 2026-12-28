@@ -15,6 +15,11 @@ stays LGPL-3.0, as does this fork (`LICENSE`).
   `diff.S` / `lut.S`, from the vendor port without its self-test.
 - `src/output_lcd/lcd_driver.c`: the S31 LCD low-level calls take LCD group 0,
   as the ESP-IDF 6.1 snapshot in pioarduino's Arduino 4.0 expects.
+- `src/output_lcd/`: the LCD driver also builds for the ESP32-S3 on ESP-IDF 5.5,
+  where some RMT and GDMA declarations sit in other headers, and selects the
+  240 MHz source its divider is computed for.
+- `src/render.c`, `src/output_lcd/render_lcd.c`: the ESP32-S3 keeps 64-row line
+  queues and a 64-row prefill (about 24 KB less internal RAM on a 1216-pixel row).
 - `src/output_common/lut.c`: an S31 pixel-pair lookup, used when EPDiy is
   initialized with `EPD_LUT_64K`. The 1K lookup needs about 37 us per
   1216-pixel row on the S31, more than the 34 us each of the two line producers

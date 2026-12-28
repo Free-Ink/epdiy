@@ -561,7 +561,10 @@ void epd_renderer_init(enum EpdInitOptions options) {
     // FreeInk: 104, not the vendor's 128. The 192-row prefill needs 96 slots per
     // producer; the 24 rows saved per queue (~14.6 KB of internal RAM for both)
     // pay for the light-sleep code the Metalio Plus standby needs.
+    // The S3's vector lookup keeps up with the 64 slots of a 16-bit bus.
+#if !defined(CONFIG_IDF_TARGET_ESP32S3)
     queue_len = max(queue_len, 104);
+#endif
     ESP_LOGD("epd", "line queue len=%d threads=%d (stream prefill)", queue_len, NUM_RENDER_THREADS);
 
     if (render_context.conversion_lut == NULL) {
